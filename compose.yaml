@@ -1,0 +1,58 @@
+volumes:
+  coupon-data:
+
+services:
+  docker-mysql:
+    container_name: docker-mysql
+    image: mysql:8.0.32
+    restart: always
+    environment:
+      MYSQL_DATABASE: servicedb
+      MYSQL_ROOT_PASSWORD: test1234
+      MYSQL_ROOT_HOST: '%'
+    volumes:
+      - ./db-init:/docker-entrypoint-initdb.d
+      - coupon-data:/var/lib/mysql
+    ports:
+      - 6666:3306
+    healthcheck:
+      test: "/usr/bin/mysql --user=root --password=test1234 --execute \"SHOW DATABASES\""
+      interval: 4s
+      timeout: 20s
+      retries: 5
+
+  coupon-app:
+    container_name: coupon-app
+    image: erlist/coupon:0.1
+    restart: on-failure
+    ports: 
+      - 10555:9091
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://docker-mysql:3306/servicedb
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: test1234
+      WAIT_HOSTS: mysql:3306
+      JAVA_TOOLS_OPTIONS: "-XX:-UseContainerSupport"
+    depends_on:
+      docker-mysql:
+        condition: service_healthy
+
+
+  product-app:
+    container_name: product-app
+    image: erlist/product:0.2
+    restart: on-failure
+    ports:
+      - 10666:9090
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://docker-mysql:3306/servicedb
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: test1234
+      COUPON_URL: http://coupon-app:9091/couponapi/coupons/
+      WAIT_HOSTS: mysql:3306
+      JAVA_TOOLS_OPTIONS: "-XX:-UseContainerSupport"
+    depends_on:
+      docker-mysql:
+        condition: service_healthy
+      coupon-app:
+        condition: service_started
